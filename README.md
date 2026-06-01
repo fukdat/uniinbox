@@ -1,60 +1,60 @@
 # UniInbox
 
-An **omnichannel customer inbox** that unifies Telegram, email and web-chat into
-one threaded conversation view, and reliably **syncs contacts to a CRM** through
-a retry-aware background queue. Built for small support and sales teams that are
-drowning in scattered channels.
+**Омниканальный клиентский инбокс**, который объединяет Telegram, email и веб-чат в
+один тредовый вид переписки и надёжно **синхронизирует контакты с CRM** через
+очередь с поддержкой повторов. Создан для небольших команд поддержки и продаж,
+тонущих в разрозненных каналах.
 
-> Portfolio note: ports & adapters architecture, idempotent ingestion, and a
-> deterministic **retry / backoff / dead-letter** queue — the hard part of any
-> real integration product.
+> Заметка для портфолио: архитектура ports & adapters, идемпотентный приём и
+> детерминированная очередь **retry / backoff / dead-letter** — самая сложная часть
+> любого реального интеграционного продукта.
 
-## Stack
+## Стек
 
 - **TypeScript** (strict, `noUncheckedIndexedAccess`) · **Node 22**
-- **Fastify** (HTTP) · **zod** (payload validation)
-- **Jest** (unit + integration) · **Docker** · **GitHub Actions**
+- **Fastify** (HTTP) · **zod** (валидация payload)
+- **Jest** (unit + интеграционные) · **Docker** · **GitHub Actions**
 
-## Architecture
+## Архитектура
 
 ```
 src/
-  domain/          channels, conversations, messages, errors
-  application/     InboxService (ingest/thread/reply), CRM-sync handler, ports
+  domain/          каналы, переписки, сообщения, ошибки
+  application/     InboxService (приём/тред/ответ), обработчик CRM-синка, порты
   infrastructure/
-    channels/      Telegram / Email / Webchat adapters (zod-validated)
-    in-memory.repos.ts   adapters (swap for Postgres in prod)
-    job-queue.ts         retry/backoff/dead-letter queue (swap for BullMQ)
-    fakes.ts             in-memory CRM + channel transport
-  http/            Fastify server (webhooks, conversations, reply)
+    channels/      адаптеры Telegram / Email / Webchat (валидация zod)
+    in-memory.repos.ts   адаптеры (в проде меняются на Postgres)
+    job-queue.ts         очередь retry/backoff/dead-letter (меняется на BullMQ)
+    fakes.ts             in-memory CRM + транспорт каналов
+  http/            Fastify-сервер (вебхуки, переписки, ответ)
 ```
 
-### Why it is robust
+### Почему это надёжно
 
-- **Idempotent ingestion** — every provider message carries a stable id; a
-  retried webhook never creates a duplicate message or a second CRM job.
-- **Reliable CRM sync** — failed syncs retry with exponential backoff and land
-  in a dead-letter list after `maxAttempts`. CRM upsert is idempotent by
-  `(org, channel, externalId)`, so repeated jobs converge to one contact.
-- **Channel isolation** — each provider's payload shape is parsed and validated
-  in its own adapter behind a single `ChannelAdapter` port; adding WhatsApp is a
-  new adapter, nothing else changes.
+- **Идемпотентный приём** — каждое сообщение провайдера несёт стабильный id; повторный
+  вебхук никогда не создаёт дубликат сообщения или вторую CRM-задачу.
+- **Надёжный CRM-синк** — неудачные синки повторяются с экспоненциальным backoff и
+  попадают в dead-letter список после `maxAttempts`. CRM-upsert идемпотентен по
+  `(org, channel, externalId)`, поэтому повторные задачи сходятся к одному контакту.
+- **Изоляция каналов** — payload каждого провайдера парсится и валидируется в своём
+  адаптере за единым портом `ChannelAdapter`; добавление WhatsApp — это новый адаптер,
+  остальное не меняется.
 
-In production the in-memory pieces are replaced — Postgres for repositories,
-**BullMQ + Redis** for the queue, real provider SDKs for the transport — all
-behind the existing ports.
+В продакшене in-memory части заменяются — Postgres для репозиториев,
+**BullMQ + Redis** для очереди, реальные SDK провайдеров для транспорта — всё за
+существующими портами.
 
-## Run
+## Запуск
 
 ```bash
 npm install
 npm run start:dev      # http://localhost:3000
 ```
 
-### Try it
+### Попробовать
 
 ```bash
-# Inbound Telegram webhook
+# Входящий вебхук Telegram
 curl -X POST localhost:3000/webhooks/org_demo/telegram -H 'content-type: application/json' -d '{
   "message":{"message_id":555,"date":1700000000,"text":"Do you have availability?",
   "from":{"id":42,"first_name":"Jane","last_name":"Doe"}}
@@ -65,22 +65,22 @@ curl -X POST localhost:3000/conversations/<ID>/reply -H 'content-type: applicati
   -d '{"body":"Yes, mornings are open!","authorName":"Agent"}'
 ```
 
-## Quality gates
+## Гейты качества
 
 ```bash
 npm run typecheck   # tsc --strict
-npm test            # jest unit + integration
+npm test            # jest unit + интеграционные
 npm run build
 ```
 
-## Roadmap
+## Дорожная карта
 
-- [ ] Postgres repositories + BullMQ/Redis queue adapter
-- [ ] Real provider transports (Telegram Bot API, SMTP/IMAP, web-chat widget)
-- [ ] WhatsApp channel adapter
-- [ ] Agent assignment, SLA timers, and canned replies
-- [ ] Outbound CRM webhooks (two-way sync)
+- [ ] Postgres-репозитории + адаптер очереди BullMQ/Redis
+- [ ] Реальные транспорты провайдеров (Telegram Bot API, SMTP/IMAP, виджет веб-чата)
+- [ ] Адаптер канала WhatsApp
+- [ ] Назначение агентов, SLA-таймеры и шаблоны ответов
+- [ ] Исходящие CRM-вебхуки (двусторонний синк)
 
-## License
+## Лицензия
 
 MIT
